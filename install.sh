@@ -58,7 +58,7 @@ desktop_dir() { xdg-user-dir DESKTOP 2>/dev/null || echo "$HOME/Desktop"; }
 uninstall() {
   step "Removing $APP_NAME"
   rm -rf "$PREFIX/app" "$PREFIX/app.old" "$PREFIX/src" "$PREFIX/node"
-  rm -f "$APPS_DIR/$APP_ID.desktop" "$(desktop_dir)/$APP_NAME.desktop" "$ICON_DIR/$APP_ID.png" "$BIN_DIR/$APP_ID"
+  rm -f "$APPS_DIR/$APP_ID.desktop" "$(desktop_dir)/$APP_NAME.desktop" "$BIN_DIR/$APP_ID" "$DATA_HOME"/icons/hicolor/*/apps/"$APP_ID".png
   rmdir "$PREFIX" 2>/dev/null || true
   update-desktop-database "$APPS_DIR" >/dev/null 2>&1 || true
   ok "App and shortcuts removed"
@@ -162,6 +162,18 @@ fetch_release() {
   PACKAGE="$tmp/app.tar.gz"
 }
 
+# The menu entry points at the icon file itself (some systems keep a stale user icon cache that hides new icons);
+# the theme copies serve docks and other launchers.
+install_icons() {
+  local source="$1"
+  cp "$source" "$PREFIX/icon.png"
+  for size in 16 32 48 64 128 256 512; do
+    mkdir -p "$DATA_HOME/icons/hicolor/${size}x${size}/apps"
+    cp "$source" "$DATA_HOME/icons/hicolor/${size}x${size}/apps/$APP_ID.png"
+  done
+  gtk-update-icon-cache -q -t -f "$DATA_HOME/icons/hicolor" 2>/dev/null || true
+}
+
 install_app() {
   step "Installing"
   mkdir -p "$PREFIX" "$APPS_DIR" "$ICON_DIR" "$BIN_DIR" "$(desktop_dir)"
@@ -171,8 +183,8 @@ install_app() {
   rm -rf "$PREFIX/app"
   mv "$PREFIX/app.new" "$PREFIX/app"
   rm -rf "$(dirname "$PACKAGE")"
-  cp "$PREFIX/app/resources/icon.png" "$ICON_DIR/$APP_ID.png" 2>/dev/null \
-    || curl -fsSL "https://raw.githubusercontent.com/$RELEASES_REPO/main/icon.png" -o "$ICON_DIR/$APP_ID.png" || true
+  if [[ -f "$PREFIX/app/resources/icon.png" ]]; then install_icons "$PREFIX/app/resources/icon.png"
+  else curl -fsSL "https://raw.githubusercontent.com/$RELEASES_REPO/main/icon.png" -o "$PREFIX/icon-download.png" && install_icons "$PREFIX/icon-download.png"; fi
 
   # Electron's sandbox needs unprivileged user namespaces, which Ubuntu 24.04+ restricts through AppArmor.
   # The app only loads its own local page (127.0.0.1), so it runs without the extra sandbox there.
@@ -192,7 +204,7 @@ Name=$APP_NAME
 GenericName=Smart trainer dashboard
 Comment=Racing dashboard, data logger and analytics for smart trainers
 Exec="$PREFIX/app/$APP_ID"$flags %U
-Icon=$APP_ID
+Icon=$PREFIX/icon.png
 Terminal=false
 Categories=Sports;Utility;
 Keywords=cycling;trainer;ftms;zwift;bike;
